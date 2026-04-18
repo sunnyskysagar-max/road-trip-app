@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Route Planner</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+<style>
+  :root {
+    --bg: #0f1117;
+    --sidebar: #161920;
+    --card: #1c2029;
+    --border: #2a2e3a;
+    --fg: #e8eaed;
+    --muted: #7a8094;
+    --accent: #e8a028;
+    --accent-dim: rgba(232,160,40,0.12);
+    --accent-hover: #f0b44a;
+    --danger: #e05252;
+    --success: #34c77b;
+    --route-color: #e8a028;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 400px;
+    min-width: 400px;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    z-index: 1000;
+    position: relative;
+  }
+
+  .sidebar-header {
+    padding: 24px 24px 20px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(232,160,40,0.06) 0%, transparent 100%);
+  }
+
+  .sidebar-header h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .sidebar-header h1 i {
+    color: var(--accent);
+    font-size: 20px;
+  }
+
+  .sidebar-header p {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 4px;
+  }
+
+  /* Search */
+  .search-area {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .search-box {
+    position: relative;
+  }
+
+  .search-box input {
+    width: 100%;
+    padding: 12px 16px 12px 42px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--fg);
+    font-size: 14px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .search-box input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-dim);
+  }
+
+  .search-box input::placeholder { color: var(--muted); }
+
+  .search-box i {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .search-results {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-top: 4px;
+    max-height: 240px;
+    overflow-y: auto;
+    display: none;
+    z-index: 100;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  }
+
+  .search-results.active { display: block; }
+
+  .search-result-item {
+    padding: 10px 16px;
+    cursor: pointer;
+    font-size: 13px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .search-result-item:last-child { border-bottom: none; }
+  .search-result-item:hover { background: var(--accent-dim); }
+
+  .search-result-item i {
+    color: var(--accent);
+    margin-top: 2px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .search-result-item .result-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  /* Waypoints */
+  .waypoints-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 24px;
+  }
+
+  .waypoints-area::-webkit-scrollbar { width: 4px; }
+  .waypoints-area::-webkit-scrollbar-track { background: transparent; }
+  .waypoints-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .waypoints-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .waypoint-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: relative;
+  }
+
+  .waypoint-list::before {
+    content: '';
+    position: absolute;
+    left: 18px;
+    top: 36px;
+    bottom: 36px;
+    width: 2px;
+    background: var(--border);
+    z-index: 0;
+  }
+
+  .waypoint-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    cursor: grab;
+    position: relative;
+    z-index: 1;
+    transition: background 0.15s, transform 0.15s;
+    user-select: none;
+  }
+
+  .waypoint-item:hover { background: rgba(255,255,255,0.03); }
+  .waypoint-item.dragging { opacity: 0.5; transform: scale(0.97); }
+
+  .waypoint-dot {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+    border: 2px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+    transition: all 0.2s;
+  }
+
+  .waypoint-item:first-child .waypoint-dot {
+    background: var(--success);
+    border-color: var(--success);
+    color: #fff;
+  }
+
+  .waypoint-item:last-child .waypoint-dot {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #fff;
+  }
+
+  .waypoint-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .waypoint-name {
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .waypoint-address {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+
+  .waypoint-remove {
+    width: 28px;
+    height: 28px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    transition: all 0.15s;
+    opacity: 0;
+    flex-shrink: 0;
+  }
+
+  .waypoint-item:hover .waypoint-remove { opacity: 1; }
+  .waypoint-remove:hover { background: rgba(224,82,82,0.15); color: var(--danger); }
+
+  .add-stop-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+    font-family: inherit;
+    transition: all 0.2s;
+    margin-top: 4px;
+    width: 100%;
+  }
+
+  .add-stop-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-dim);
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--muted);
+  }
+
+  .empty-state i {
+    font-size: 36px;
+    margin-bottom: 12px;
+    opacity: 0.3;
+  }
+
+  .empty-state p {
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  /* Route Info */
+  .route-info {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+    display: none;
+  }
+
+  .route-info.active { display: block; }
+
+  .route-stats {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .route-stat {
+    flex: 1;
+    background: var(--card);
+    border-radius: 10px;
+    padding: 12px;
+    text-align: center;
+    border: 1px solid var(--border);
+  }
+
+  .route-stat-value {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .route-stat-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .route-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .btn {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 1;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+  }
+
+  .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+
+  .btn-secondary {
+    background: var(--card);
+    color: var(--fg);
+    border: 1px solid var(--border);
+  }
+
+  .btn-secondary:hover { border-color: var(--muted); }
+
+  .btn-danger {
+    background: rgba(224,82,82,0.1);
+    color: var(--danger);
+    border: 1px solid rgba(224,82,82,0.2);
+  }
+
+  .btn-danger:hover { background: rgba(224,82,82,0.2); }
+
+  /* Directions Panel */
+  .directions-panel {
+    display: none;
+    border-top: 1px solid var(--border);
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  .directions-panel.active { display: block; }
+
+  .directions-panel::-webkit-scrollbar { width: 4px; }
+  .directions-panel::-webkit-scrollbar-track { background: transparent; }
+  .directions-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .directions-header {
+    padding: 12px 24px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    position: sticky;
+    top: 0;
+    background: var(--sidebar);
+    z-index: 1;
+  }
+
+  .direction-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 8px 24px;
+    font-size: 13px;
+    transition: background 0.15s;
+  }
+
+  .direction-step:hover { background: rgba(255,255,255,0.02); }
+
+  .direction-step i {
+    color: var(--accent);
+    width: 20px;
+    text-align: center;
+    margin-top: 2px;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+
+  .direction-step .step-text { flex: 1; color: var(--fg); line-height: 1.4; }
+  .direction-step .step-dist { color: var(--muted); font-size: 12px; flex-shrink: 0; margin-top: 1px; }
+
+  /* Map Area */
+  .map-area {
+    flex: 1;
+    position: relative;
+  }
+
+  #map {
+    width: 100%;
+    height: 100%;
+  }
+
+  .map-overlay-hint {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(22,25,32,0.92);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 20px;
+    font-size: 13px;
+    color: var(--muted);
+    z-index: 500;
+    pointer-events: none;
+    transition: opacity 0.3s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .map-overlay-hint i { color: var(--accent); }
+
+  .map-overlay-hint.hidden { opacity: 0; }
+
+  /* Toast */
+  .toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .toast {
+    padding: 12px 20px;
+    background: rgba(22,25,32,0.95);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 13px;
+    color: var(--fg);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    animation: toastIn 0.3s ease;
+    max-width: 340px;
+  }
+
+  .toast.error { border-color: rgba(224,82,82,0.4); }
+  .toast.error i { color: var(--danger); }
+  .toast.success i { color: var(--success); }
+  .toast.info i { color: var(--accent); }
+
+  @keyframes toastIn {
+    from { opacity:0; transform: translateX(40px); }
+    to { opacity:1; transform: translateX(0); }
+  }
+
+  /* Loading spinner */
+  .spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Custom map marker */
+  .custom-marker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: #fff;
+    font-weight: 700;
+    font-size: 13px;
+    font-family: 'Space Grotesk', sans-serif;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.4);
+    border: 3px solid #fff;
+    transition: transform 0.15s;
+  }
+
+  .custom-marker:hover { transform: scale(1.15); }
+
+  .marker-start { background: var(--success); }
+  .marker-end { background: var(--danger); }
+  .marker-stop { background: var(--accent); }
+
+  /* Leaflet overrides */
+  .leaflet-control-zoom { border: none !important; box-shadow: 0 4px 16px rgba(0,0,0,0.3) !important; }
+  .leaflet-control-zoom a {
+    background: var(--sidebar) !important;
+    color: var(--fg) !important;
+    border: 1px solid var(--border) !important;
+    width: 36px !important;
+    height: 36px !important;
+    line-height: 36px !important;
+    font-size: 16px !important;
+  }
+  .leaflet-control-zoom a:hover { background: var(--card) !important; }
+  .leaflet-control-attribution { display: none; }
+
+  /* Mode selector */
+  .mode-selector {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    background: var(--card);
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+
+  .mode-btn {
+    flex: 1;
+    padding: 8px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 15px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mode-btn.active {
+    background: var(--accent);
+    color: #000;
+    box-shadow: 0 2px 8px rgba(232,160,40,0.3);
+  }
+
+  .mode-btn:not(.active):hover { color: var(--fg); }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; min-width: unset; max-height: 50vh; border-right: none; border-bottom: 1px solid var(--border); }
+    .map-area { min-height: 50vh; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-header">
+    <h1><i class="fas fa-route"></i> Route Planner</h1>
+    <p>Click the map or search to add stops</p>
+  </div>
+
+  <!-- Travel mode -->
+  <div style="padding: 12px 24px 0;">
+    <div class="mode-selector">
+      <button class="mode-btn active" data-mode="driving" title="Driving"><i class="fas fa-car"></i></button>
+      <button class="mode-btn" data-mode="cycling" title="Cycling"><i class="fas fa-bicycle"></i></button>
+      <button class="mode-btn" data-mode="walking" title="Walking"><i class="fas fa-walking"></i></button>
+    </div>
+  </div>
+
+  <!-- Search -->
+  <div class="search-area">
+    <div class="search-box">
+      <i class="fas fa-search"></i>
+      <input type="text" id="searchInput" placeholder="Search for a location..." autocomplete="off" aria-label="Search location" />
+      <div class="search-results" id="searchResults" role="listbox"></div>
+    </div>
+  </div>
+
+  <!-- Waypoints -->
+  <div class="waypoints-area" id="waypointsArea">
+    <div class="waypoints-label">Route Stops</div>
+    <div class="waypoint-list" id="waypointList">
+      <div class="empty-state" id="emptyState">
+        <i class="fas fa-map-marked-alt"></i>
+        <p>No stops added yet.<br>Search above or click the map to get started.</p>
+      </div>
+    </div>
+    <button class="add-stop-btn" id="addStopBtn" style="display:none;">
+      <i class="fas fa-plus"></i> Add a stop
+    </button>
+  </div>
+
+  <!-- Route Info -->
+  <div class="route-info" id="routeInfo">
+    <div class="route-stats">
+      <div class="route-stat">
+        <div class="route-stat-value" id="totalDistance">--</div>
+        <div class="route-stat-label">Distance</div>
+      </div>
+      <div class="route-stat">
+        <div class="route-stat-value" id="totalTime">--</div>
+        <div class="route-stat-label">Duration</div>
+      </div>
+    </div>
+    <div class="route-actions">
+      <button class="btn btn-primary" id="directionsToggle"><i class="fas fa-list-ol"></i> Steps</button>
+      <button class="btn btn-danger" id="clearRouteBtn"><i class="fas fa-trash-alt"></i> Clear</button>
+    </div>
+  </div>
+
+  <!-- Directions -->
+  <div class="directions-panel" id="directionsPanel">
+    <div class="directions-header">Turn-by-turn Directions</div>
+    <div id="directionSteps"></div>
+  </div>
+</aside>
+
+<!-- Map -->
+<main class="map-area">
+  <div id="map"></div>
+  <div class="map-overlay-hint" id="mapHint">
+    <i class="fas fa-mouse-pointer"></i> Click anywhere on the map to add a route stop
+  </div>
+</main>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function() {
+  // --- State ---
+  let waypoints = [];
+  let routeLayer = null;
+  let markerLayer = null;
+  let travelMode = 'driving';
+  let searchTimeout = null;
+  let directionsOpen = false;
+  let dragSrcIndex = null;
+
+  // --- Map Init ---
+  const map = L.map('map', {
+    center: [40.7128, -74.006],
+    zoom: 13,
+    zoomControl: true
+  });
+
+  // Dark map tiles
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19,
+    subdomains: 'abcd'
+  }).addTo(map);
+
+  routeLayer = L.layerGroup().addTo(map);
+  markerLayer = L.layerGroup().addTo(map);
+
+  // --- Icon helpers ---
+  function createMarkerIcon(index, total) {
+    let cls = 'marker-stop';
+    if (index === 0) cls = 'marker-start';
+    else if (index === total - 1 && total > 1) cls = 'marker-end';
+
+    const label = index === 0 ? 'A' : (index === total - 1 && total > 1 ? 'B' : String(index + 1));
+    const size = 34;
+
+    return L.divIcon({
+      className: '',
+      html: `<div class="custom-marker ${cls}" style="width:${size}px;height:${size}px;">${label}</div>`,
+      iconSize: [size, size],
+      iconAnchor: [size/2, size/2]
+    });
+  }
+
+  // --- Render Markers ---
+  function renderMarkers() {
+    markerLayer.clearLayers();
+    waypoints.forEach((wp, i) => {
+      const marker = L.marker([wp.lat, wp.lng], {
+        icon: createMarkerIcon(i, waypoints.length),
+        draggable: true
+      }).addTo(markerLayer);
+
+      marker.on('dragend', function(e) {
+        const pos = e.target.getLatLng();
+        waypoints[i].lat = pos.lat;
+        waypoints[i].lng = pos.lng;
+        // Reverse geocode the dragged position
+        reverseGeocode(pos.lat, pos.lng, i);
+        calculateRoute();
+      });
+
+      marker.bindTooltip(wp.name, {
+        direction: 'top',
+        offset: [0, -20],
+        className: 'custom-tooltip'
+      });
+    });
+  }
+
+  // --- Reverse Geocode ---
+  function reverseGeocode(lat, lng, index) {
+    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18`)
+      .then(r => r.json())
+      .then(data => {
+        if (data.display_name) {
+          const parts = data.display_name.split(',');
+          waypoints[index].name = parts.slice(0, 2).join(',').trim();
+          waypoints[index].address = parts.slice(2, 5).join(',').trim();
+          renderWaypointList();
+          renderMarkers();
+        }
+      })
+      .catch(() => {});
+  }
+
+  // --- Render Waypoint List ---
+  function renderWaypointList() {
+    const list = document.getElementById('waypointList');
+    const empty = document.getElementById('emptyState');
+    const addBtn = document.getElementById('addStopBtn');
+
+    if (waypoints.length === 0) {
+      list.innerHTML = '';
+      list.appendChild(createEmptyState());
+      addBtn.style.display = 'none';
+      return;
+    }
+
+    addBtn.style.display = waypoints.length >= 10 ? 'none' : 'flex';
+
+    list.innerHTML = '';
+    waypoints.forEach((wp, i) => {
+      const item = document.createElement('div');
+      item.className = 'waypoint-item';
+      item.draggable = true;
+      item.dataset.index = i;
+
+      item.innerHTML = `
+        <div class="waypoint-dot">${i === 0 ? 'A' : (i === waypoints.length - 1 && waypoints.length > 1 ? 'B' : i + 1)}</div>
+        <div class="waypoint-info">
+          <div class="waypoint-name">${escapeHtml(wp.name)}</div>
+          <div class="waypoint-address">${escapeHtml(wp.address)}</div>
+        </div>
+        <button class="waypoint-remove" title="Remove stop" aria-label="Remove stop"><i class="fas fa-times"></i></button>
+      `;
+
+      // Remove handler
+      item.querySelector('.waypoint-remove').addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeWaypoint(i);
+      });
+
+      // Click to pan
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('.waypoint-remove')) return;
+        map.flyTo([wp.lat, wp.lng], 15, { duration: 0.8 });
+      });
+
+      // Drag events
+      item.addEventListener('dragstart', onDragStart);
+      item.addEventListener('dragover', onDragOver);
+      item.addEventListener('dragenter', onDragEnter);
+      item.addEventListener('dragleave', onDragLeave);
+      item.addEventListener('drop', onDrop);
+      item.addEventListener('dragend', onDragEnd);
+
+      list.appendChild(item);
+    });
+  }
+
+  function createEmptyState() {
+    const div = document.createElement('div');
+    div.className = 'empty-state';
+    div.id = 'emptyState';
+    div.innerHTML = `
+      <i class="fas fa-map-marked-alt"></i>
+      <p>No stops added yet.<br>Search above or click the map to get started.</p>
+    `;
+    return div;
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // --- Drag & Drop reorder ---
+  function onDragStart(e) {
+    dragSrcIndex = parseInt(this.dataset.index);
+    this.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', dragSrcIndex);
+  }
+
+  function onDragOver(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  }
+
+  function onDragEnter(e) {
+    e.preventDefault();
+    this.style.background = 'var(--accent-dim)';
+  }
+
+  function onDragLeave() {
+    this.style.background = '';
+  }
+
+  function onDrop(e) {
+    e.preventDefault();
+    this.style.background = '';
+    const targetIndex = parseInt(this.dataset.index);
+    if (dragSrcIndex !== null && dragSrcIndex !== targetIndex) {
+      const [moved] = waypoints.splice(dragSrcIndex, 1);
+      waypoints.splice(targetIndex, 0, moved);
+      renderWaypointList();
+      renderMarkers();
+      calculateRoute();
+      showToast('Route reordered', 'info');
+    }
+  }
+
+  function onDragEnd() {
+    this.classList.remove('dragging');
+    document.querySelectorAll('.waypoint-item').forEach(el => el.style.background = '');
+    dragSrcIndex = null;
+  }
+
+  // --- Add / Remove Waypoints ---
+  function addWaypoint(name, address, lat, lng) {
+    if (waypoints.length >= 10) {
+      showToast('Maximum 10 stops allowed', 'error');
+      return;
+    }
+    waypoints.push({ name, address, lat, lng });
+    renderWaypointList();
+    renderMarkers();
+    calculateRoute();
+
+    // Hide hint after first waypoint
+    if (waypoints.length === 1) {
+      document.getElementById('mapHint').classList.add('hidden');
+    }
+  }
+
+  function removeWaypoint(index) {
+    waypoints.splice(index, 1);
+    renderWaypointList();
+    renderMarkers();
+    if (waypoints.length < 2) {
+      clearRoute();
+      if (waypoints.length === 0) {
+        document.getElementById('mapHint').classList.remove('hidden');
+      }
+    } else {
+      calculateRoute();
+    }
+  }
+
+  // --- Routing (OSRM) ---
+  function getOSRMProfile() {
+    switch(travelMode) {
+      case 'cycling': return 'bike';
+      case 'walking': return 'foot';
+      default: return 'car';
+    }
+  }
+
+  function calculateRoute() {
+    routeLayer.clearLayers();
+
+    if (waypoints.length < 2) {
+      document.getElementById('routeInfo').classList.remove('active');
+      document.getElementById('directionsPanel').classList.remove('active');
+      directionsOpen = false;
+      return;
+    }
+
+    const profile = getOSRMProfile();
+    const coords = waypoints.map(wp => `${wp.lng},${wp.lat}`).join(';');
+    const url = `https://router.project-osrm.org/route/v1/${profile}/${coords}?overview=full&geometries=geojson&steps=true`;
+
+    // Show loading
+    document.getElementById('totalDistance').innerHTML = '<div class="spinner"></div>';
+    document.getElementById('totalTime').innerHTML = '<div class="spinner"></div>';
+    document.getElementById('routeInfo').classList.add('active');
+
+    fetch(url)
+      .then(r => r.json())
+      .then(data => {
+        if (data.code !== 'Ok' || !data.routes || data.routes.length === 0) {
+          showToast('Could not find a route between these stops', 'error');
+          document.getElementById('totalDistance').textContent = '--';
+          document.getElementById('totalTime').textContent = '--';
+          return;
+        }
+
+        const route = data.routes[0];
+        const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+
+        // Draw route
+        const polyline = L.polyline(coords, {
+          color: '#e8a028',
+          weight: 5,
+          opacity: 0.85,
+          lineJoin: 'round',
+          lineCap: 'round'
+        }).addTo(routeLayer);
+
+        // Glow effect
+        const glow = L.polyline(coords, {
+          color: '#e8a028',
+          weight: 14,
+          opacity: 0.12,
+          lineJoin: 'round',
+          lineCap: 'round'
+        }).addTo(routeLayer);
+
+        // Fit bounds
+        map.fitBounds(polyline.getBounds().pad(0.1), { duration: 0.8 });
+
+        // Stats
+        const distKm = route.distance / 1000;
+        const durSec = route.duration;
+        document.getElementById('totalDistance').textContent = distKm < 1 ? `${Math.round(distKm * 1000)} m` : `${distKm.toFixed(1)} km`;
+        document.getElementById('totalTime').textContent = formatDuration(durSec);
+
+        // Directions
+        parseDirections(route);
+      })
+      .catch(err => {
+        console.error(err);
+        showToast('Routing service unavailable. Please try again.', 'error');
+        document.getElementById('totalDistance').textContent = '--';
+        document.getElementById('totalTime').textContent = '--';
+      });
+  }
+
+  function formatDuration(seconds) {
+    if (seconds < 60) return `${Math.round(seconds)}s`;
+    const mins = Math.floor(seconds / 60);
+    if (mins < 60) return `${mins} min`;
+    const hrs = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+  }
+
+  function formatStepDist(meters) {
+    if (meters < 100) return `${Math.round(meters)} m`;
+    if (meters < 1000) return `${Math.round(meters / 10) * 10} m`;
+    return `${(meters / 1000).toFixed(1)} km`;
+  }
+
+  // --- Parse directions ---
+  function parseDirections(route) {
+    const stepsContainer = document.getElementById('directionSteps');
+    stepsContainer.innerHTML = '';
+
+    if (!route.legs) return;
+
+    const allSteps = [];
+    route.legs.forEach(leg => {
+      leg.steps.forEach(step => {
+        allSteps.push(step);
+      });
+    });
+
+    const maneuverIcons = {
+      'depart': 'fa-flag-checkered',
+      'arrive': 'fa-map-pin',
+      'turn': 'fa-directions',
+      'new name': 'fa-road',
+      'merge': 'fa-code-branch',
+      'fork': 'fa-code-branch',
+      'roundabout': 'fa-sync-alt',
+      'rotary': 'fa-sync-alt',
+      'continue': 'fa-arrow-up',
+      'end of road': 'fa-ban'
+    };
+
+    // Show a reasonable number of steps (skip very short ones, combine)
+    let lastAdded = '';
+    allSteps.forEach(step => {
+      const text = step.name || step.maneuver.type || 'Continue';
+      const key = text + step.maneuver.modifier;
+      if (step.distance < 10 && lastAdded === key) return;
+      lastAdded = key;
+
+      const iconClass = maneuverIcons[step.maneuver.type] || 'fa-arrow-right';
+      const modifier = step.maneuver.modifier ? ` ${step.maneuver.modifier}` : '';
+      const stepText = step.maneuver.type === 'arrive'
+        ? `Arrive at destination`
+        : step.maneuver.type === 'depart'
+          ? `Head ${modifier || 'north'} on ${step.name || 'the road'}`
+          : `${capitalize(step.maneuver.type)}${modifier}${step.name ? ' onto ' + step.name : ''}`;
+
+      const div = document.createElement('div');
+      div.className = 'direction-step';
+      div.innerHTML = `
+        <i class="fas ${iconClass}"></i>
+        <span class="step-text">${escapeHtml(stepText)}</span>
+        <span class="step-dist">${formatStepDist(step.distance)}</span>
+      `;
+      stepsContainer.appendChild(div);
+    });
+  }
+
+  function capitalize(str) {
+    return str.charAt(0).toUpperCase() + str.slice(1);
+  }
+
+  // --- Clear Route ---
+  function clearRoute() {
+    waypoints = [];
+    routeLayer.clearLayers();
+    markerLayer.clearLayers();
+    renderWaypointList();
+    document.getElementById('routeInfo').classList.remove('active');
+    document.getElementById('directionsPanel').classList.remove('active');
+    directionsOpen = false;
+    document.getElementById('mapHint').classList.remove('hidden');
+  }
+
+  // --- Search (Nominatim) ---
+  const searchInput = document.getElementById('searchInput');
+  const searchResults = document.getElementById('searchResults');
+
+  searchInput.addEventListener('input', function() {
+    const query = this.value.trim();
+    if (query.length < 3) {
+      searchResults.classList.remove('active');
+      return;
+    }
+
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => {
+      fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&addressdetails=1`)
+        .then(r => r.json())
+        .then(results => {
+          if (results.length === 0) {
+            searchResults.innerHTML = '<div style="padding:12px 16px;color:var(--muted);font-size:13px;">No results found</div>';
+          } else {
+            searchResults.innerHTML = results.map((r, i) => {
+              const parts = r.display_name.split(',');
+              const shortName = parts.slice(0, 3).join(',').trim();
+              return `<div class="search-result-item" data-lat="${r.lat}" data-lng="${r.lon}" data-full="${escapeHtml(r.display_name)}" data-short="${escapeHtml(shortName)}" role="option">
+                <i class="fas fa-map-marker-alt"></i>
+                <span class="result-text">${escapeHtml(r.display_name)}</span>
+              </div>`;
+            }).join('');
+          }
+          searchResults.classList.add('active');
+        })
+        .catch(() => {
+          searchResults.classList.remove('active');
+        });
+    }, 350);
+  });
+
+  searchResults.addEventListener('click', function(e) {
+    const item = e.target.closest('.search-result-item');
+    if (!item) return;
+
+    const lat = parseFloat(item.dataset.lat);
+    const lng = parseFloat(item.dataset.lng);
+    const shortName = item.dataset.short;
+    const fullAddr = item.dataset.full;
+
+    addWaypoint(shortName, fullAddr.replace(shortName + ',', '').trim(), lat, lng);
+    map.flyTo([lat, lng], 14, { duration: 0.8 });
+
+    searchInput.value = '';
+    searchResults.classList.remove('active');
+    showToast('Stop added', 'success');
+  });
+
+  // Close search results on outside click
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('.search-area')) {
+      searchResults.classList.remove('active');
+    }
+  });
+
+  // --- Map Click to Add Waypoint ---
+  map.on('click', function(e) {
+    const { lat, lng } = e.latlng;
+    // Add with temporary name, then reverse geocode
+    const tempName = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    addWaypoint(tempName, 'Locating...', lat, lng);
+    reverseGeocode(lat, lng, waypoints.length - 1);
+    showToast('Stop added to route', 'success');
+  });
+
+  // --- Travel Mode Buttons ---
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      this.classList.add('active');
+      travelMode = this.dataset.mode;
+      if (waypoints.length >= 2) calculateRoute();
+    });
+  });
+
+  // --- Directions Toggle ---
+  document.getElementById('directionsToggle').addEventListener('click', function() {
+    directionsOpen = !directionsOpen;
+    document.getElementById('directionsPanel').classList.toggle('active', directionsOpen);
+    this.innerHTML = directionsOpen
+      ? '<i class="fas fa-chevron-up"></i> Hide'
+      : '<i class="fas fa-list-ol"></i> Steps';
+  });
+
+  // --- Clear Route ---
+  document.getElementById('clearRouteBtn').addEventListener('click', function() {
+    clearRoute();
+    showToast('Route cleared', 'info');
+  });
+
+  // --- Add Stop Button ---
+  document.getElementById('addStopBtn').addEventListener('click', function() {
+    searchInput.focus();
+    searchInput.placeholder = 'Search for next stop...';
+  });
+
+  // --- Toast ---
+  function showToast(message, type) {
+    const container = document.getElementById('toastContainer');
+    const icons = { error: 'fa-exclamation-circle', success: 'fa-check-circle', info: 'fa-info-circle' };
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.innerHTML = `<i class="fas ${icons[type] || icons.info}"></i> ${escapeHtml(message)}`;
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.style.transition = 'opacity 0.3s';
+      toast.style.opacity = '0';
+      setTimeout(() => toast.remove(), 300);
+    }, 2500);
+  }
+
+  // --- Keyboard shortcut ---
+  searchInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      searchResults.classList.remove('active');
+      this.blur();
+    }
+  });
+
+  // --- Custom tooltip style injection ---
+  const tooltipStyle = document.createElement('style');
+  tooltipStyle.textContent = `
+    .custom-tooltip {
+      background: var(--sidebar) !important;
+      color: var(--fg) !important;
+      border: 1px solid var(--border) !important;
+      border-radius: 8px !important;
+      padding: 6px 12px !important;
+      font-family: 'DM Sans', sans-serif !important;
+      font-size: 12px !important;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4) !important;
+    }
+    .custom-tooltip::before {
+      border-top-color: var(--border) !important;
+    }
+    .leaflet-tooltip-top::before { border-top-color: var(--border) !important; }
+  `;
+  document.head.appendChild(tooltipStyle);
+
+})();
+</script>
+</body>
+</html>
